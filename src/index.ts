@@ -5,6 +5,7 @@
 
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { ListToolsRequestSchema, CallToolRequestSchema } from '@modelcontextprotocol/sdk/types.js';
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { HttpTransport } from './transport/HttpTransport.js';
 import { AppStoreConnectClient, type AppStoreConfig } from './appstore-client.js';
 import dotenv from 'dotenv';
@@ -21,16 +22,16 @@ function getAppStoreConfig(): AppStoreConfig {
     privateKey = ''; // Prevent crash, will fail when trying to use
   } else {
     privateKey = privateKey.trim();
-    console.log('🔑 Private key starts with:', privateKey.substring(0, 30));
+    console.error('🔑 Private key starts with:', privateKey.substring(0, 30));
     
     // Check if private key is base64 encoded (Vercel stores it this way)
     if (!privateKey.includes('BEGIN PRIVATE KEY')) {
       try {
         const decoded = Buffer.from(privateKey, 'base64').toString('utf-8').trim();
-        console.log('📝 Decoded key starts with:', decoded.substring(0, 30));
+        console.error('📝 Decoded key starts with:', decoded.substring(0, 30));
         if (decoded.includes('BEGIN PRIVATE KEY')) {
           privateKey = decoded;
-          console.log('✅ Successfully decoded base64 private key');
+          console.error('✅ Successfully decoded base64 private key');
         }
       } catch (e) {
         console.error('❌ Failed to decode base64:', e);
@@ -40,7 +41,7 @@ function getAppStoreConfig(): AppStoreConfig {
     } else {
       // Fix any escaped newlines
       privateKey = privateKey.replace(/\\n/g, '\n');
-      console.log('✅ Using private key as-is (not base64)');
+      console.error('✅ Using private key as-is (not base64)');
     }
   }
 
@@ -52,11 +53,11 @@ function getAppStoreConfig(): AppStoreConfig {
     appStoreId: process.env.APPLE_APP_STORE_ID?.trim(),
   };
 
-  console.log('📱 Apple Store Connect Config:');
-  console.log('  Key ID:', config.keyId);
-  console.log('  Issuer ID:', config.issuerId);
-  console.log('  Bundle ID:', config.bundleId);
-  console.log('  Private Key:', privateKey ? 'Loaded' : 'Missing');
+  console.error('📱 Apple Store Connect Config:');
+  console.error('  Key ID:', config.keyId);
+  console.error('  Issuer ID:', config.issuerId);
+  console.error('  Bundle ID:', config.bundleId);
+  console.error('  Private Key:', privateKey ? 'Loaded' : 'Missing');
   
   return config;
 }
@@ -849,7 +850,7 @@ ${details.secondarySubcategoryTwo ? `• Secondary Subcategory 2: ${details.seco
  * Start the MCP server with dual transport support (STDIO + HTTP)
  */
 async function main() {
-  console.log('🚀 Starting Apple Store Connect MCP Server...');
+  console.error('🚀 Starting Apple Store Connect MCP Server...');
   
   // Validate required environment variables
   const requiredEnvVars = ['APPLE_KEY_ID', 'APPLE_ISSUER_ID', 'APPLE_PRIVATE_KEY', 'APPLE_BUNDLE_ID'];
@@ -860,52 +861,64 @@ async function main() {
     process.exit(1);
   }
 
-  // Create HTTP transport with OAuth (like KMSmcp)
-  console.log('🌐 Starting HTTP transport...');
-  const httpTransport = new HttpTransport({
-    port: parseInt(process.env.PORT || '3001', 10),
-    host: process.env.HOST || '0.0.0.0',
-    cors: {
-      origin: process.env.CORS_ORIGIN || '*',
-      credentials: true,
-    },
-    oauth: process.env.OAUTH_ENABLED === 'true' ? {
-      enabled: true,
-      issuer: process.env.STYTCH_PROJECT_DOMAIN || 'https://test.stytch.com',
-      audience: process.env.STYTCH_PROJECT_ID || 'default-audience',
-      jwksUri: process.env.STYTCH_JWKS_URI || `${process.env.STYTCH_PROJECT_DOMAIN || 'https://test.stytch.com'}/.well-known/jwks.json`,
-    } : undefined,
-  });
+  // Check if HTTP mode is enabled
+  const httpMode = process.env.HTTP_MODE === 'true';
 
-  // Set MCP server factory for HTTP transport
-  httpTransport.setMcpServerFactory(() => createMcpServer());
+  if (httpMode) {
+    // Create HTTP transport with OAuth (like KMSmcp)
+    console.error('🌐 Starting HTTP transport...');
+    const httpTransport = new HttpTransport({
+      port: parseInt(process.env.PORT || '3001', 10),
+      host: process.env.HOST || '0.0.0.0',
+      cors: {
+        origin: process.env.CORS_ORIGIN || '*',
+        credentials: true,
+      },
+      oauth: process.env.OAUTH_ENABLED === 'true' ? {
+        enabled: true,
+        issuer: process.env.STYTCH_PROJECT_DOMAIN || 'https://test.stytch.com',
+        audience: process.env.STYTCH_PROJECT_ID || 'default-audience',
+        jwksUri: process.env.STYTCH_JWKS_URI || `${process.env.STYTCH_PROJECT_DOMAIN || 'https://test.stytch.com'}/.well-known/jwks.json`,
+      } : undefined,
+    });
 
-  try {
-    await httpTransport.start();
-    console.log('✅ Apple Store Connect MCP Server is running!');
-    console.log(`📱 Bundle ID: ${process.env.APPLE_BUNDLE_ID || 'Not configured'}`);
-    console.log(`🔑 OAuth Authentication: ${process.env.OAUTH_ENABLED === 'true' ? 'Enabled' : 'Disabled'}`);
-    if (process.env.OAUTH_ENABLED === 'true') {
-      console.log(`🔐 OAuth Issuer: ${process.env.STYTCH_PROJECT_DOMAIN || 'https://test.stytch.com'}`);
-      console.log(`👥 OAuth Audience: ${process.env.STYTCH_PROJECT_ID}`);
+    // Set MCP server factory for HTTP transport
+    httpTransport.setMcpServerFactory(() => createMcpServer());
+
+    try {
+      await httpTransport.start();
+      console.error('✅ Apple Store Connect MCP Server is running!');
+      console.error(`📱 Bundle ID: ${process.env.APPLE_BUNDLE_ID || 'Not configured'}`);
+      console.error(`🔑 OAuth Authentication: ${process.env.OAUTH_ENABLED === 'true' ? 'Enabled' : 'Disabled'}`);
+      if (process.env.OAUTH_ENABLED === 'true') {
+        console.error(`🔐 OAuth Issuer: ${process.env.STYTCH_PROJECT_DOMAIN || 'https://test.stytch.com'}`);
+        console.error(`👥 OAuth Audience: ${process.env.STYTCH_PROJECT_ID}`);
+      }
+    } catch (error) {
+      console.error('❌ Failed to start server:', error);
+      process.exit(1);
     }
-  } catch (error) {
-    console.error('❌ Failed to start server:', error);
-    process.exit(1);
+
+    // Handle graceful shutdown
+    process.on('SIGINT', async () => {
+      console.error('\n🔌 Shutting down gracefully...');
+      await httpTransport.stop();
+      process.exit(0);
+    });
+
+    process.on('SIGTERM', async () => {
+      console.error('\n🔌 Shutting down gracefully...');
+      await httpTransport.stop();
+      process.exit(0);
+    });
+  } else {
+    // STDIO mode (default for npx)
+    console.error('📡 Starting STDIO transport...');
+    const server = createMcpServer();
+    const stdioTransport = new StdioServerTransport();
+    await server.connect(stdioTransport);
+    console.error('✅ Apple Store Connect MCP Server is running in STDIO mode!');
   }
-
-  // Handle graceful shutdown
-  process.on('SIGINT', async () => {
-    console.log('\n🔌 Shutting down gracefully...');
-    await httpTransport.stop();
-    process.exit(0);
-  });
-
-  process.on('SIGTERM', async () => {
-    console.log('\n🔌 Shutting down gracefully...');
-    await httpTransport.stop();
-    process.exit(0);
-  });
 }
 
 // Start the server if this file is run directly
